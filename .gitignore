@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+worlds/.*.wbt
+worlds/.*.wbproj
+tests/.smoke.log
+site/.build.log
+.pytest_cache/
