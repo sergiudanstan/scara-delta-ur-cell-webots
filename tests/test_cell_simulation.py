@@ -396,7 +396,7 @@ def test_full_cell_end_to_end_smoke_simulation():
     n_ctrl = 5
     bar_start = threading.Barrier(n_ctrl + 1)
     bar_end = threading.Barrier(n_ctrl + 1)
-    stop_flag = {"stop": False}
+    stop_flag = {"stop": False, "timeout": False}
     tls = threading.local()
 
     class MockSupervisor:
@@ -433,7 +433,11 @@ def test_full_cell_end_to_end_smoke_simulation():
             if stop_flag["stop"]:
                 return -1
             bar_start.wait()
-            return 0 if not stop_flag["stop"] else -1
+            # A normal simulationQuit can occur in the tick just released by
+            # bar_start. Every mock controller must finish that same tick and
+            # rendezvous at bar_end, even if a faster peer has already quit.
+            # Only the scheduler's explicit timeout cancels a released tick.
+            return -1 if stop_flag["timeout"] else 0
 
     mock_mod = types.ModuleType("controller")
     mock_mod.Supervisor = MockSupervisor
@@ -481,6 +485,7 @@ def test_full_cell_end_to_end_smoke_simulation():
                 break
         else:
             stop_flag["stop"] = True
+            stop_flag["timeout"] = True
             bar_start.wait(timeout=5.0)
         for t in threads:
             t.join(timeout=5.0)
@@ -492,4 +497,5 @@ def test_full_cell_end_to_end_smoke_simulation():
             sys.modules["controller"] = old_ctrl
 
     assert not errors, errors
+    assert all(not t.is_alive() for t in threads), "Mock controllers did not terminate"
     assert sim["quit"] == 0, f"Smoke simulation failed with exit status {sim['quit']}"
